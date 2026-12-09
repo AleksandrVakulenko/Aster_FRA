@@ -1,3 +1,28 @@
+%PRINT_ERROR_MSG  Print a formatted error message with the call stack.
+%
+%   print_error_msg(ERR, func_name)
+%
+%   Prints the message of a caught exception (via klog, highlighted in
+%   orange) followed by its full call stack (file, function, line).
+%   Used in catch-blocks where an error must be reported without
+%   stopping the program — e.g. a failed measurement point inside a
+%   frequency sweep (the sweep continues by design).
+%
+%   INPUTS
+%       ERR       - MException object caught in a try/catch block.
+%       func_name - (Optional, default []) Name of the function where
+%                   the error occurred; added to the header line when
+%                   given.
+%
+%   NOTES
+%       * Planned to be upgraded and moved into a Fern module (FIXME in
+%         code).
+%       * The file also contains a commented-out usage example at the
+%         end.
+%
+%   See also Aster_FRA.single_freq_measurment,
+%            Aster_FRA_helper.check_LCR_avilable.
+
 
 % NOTE: now it is a part of +Aster_FRA
 
