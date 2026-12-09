@@ -1,5 +1,31 @@
+%GEN_INITIATE  Configure and start the signal generator.
+%
+%   Gen_initiate(Gen, Gen_Voltage_level, Gen_freq, DC_bias)
+%
+%   Dispatches generator setup to the driver matching the generator
+%   class: internal Aster generator or an external instrument. The
+%   generator is left running (output active) after the call.
+%
+%   INPUTS
+%       Gen              - Generator object: Aster_dev (internal
+%                          generator), SR860_dev or AFG1022_dev, as
+%                          created by Aster_FRA.connect_to_devices.
+%       Gen_Voltage_level- Output amplitude, [V].
+%       Gen_freq         - Output frequency, [Hz].
+%       DC_bias          - (Optional, default 0) DC offset, [V].
+%
+%   NOTES
+%       * Aster_dev: setup via Aster_FRA.gen_init, which selects the
+%         high-voltage (AD817) or low-voltage (OPA182 with divider)
+%         output path by the total level |amp| + |dc|.
+%       * SR860_dev: set_gen_config(amp, freq, dc) + initiate.
+%       * AFG1022_dev: sine function, set_amp/set_freq/set_offset +
+%         initiate.
+%       * Other classes raise an error.
+%
+%   See also Aster_FRA.gen_init, Aster_FRA.gen_terminate,
+%            Aster_FRA.connect_to_devices, Aster_FRA.measure.
 
-% NOTE: it is an Aster specific functions as it is not belong to real-time FRA module
 
 function Gen_initiate(Gen, Gen_Voltage_level, Gen_freq, DC_bias)
 arguments

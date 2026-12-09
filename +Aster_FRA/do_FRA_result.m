@@ -1,3 +1,79 @@
+%DO_FRA_RESULT  Compute the final impedance result from two channel fits.
+%
+%   Result = do_FRA_result(Result_1, Result_2, freq, Range_N)
+%   Result = do_FRA_result(Result_1, Result_2, freq, Range_N, R_Scale)
+%   Result = do_FRA_result(..., 'Name', Value)
+%
+%   Combines the sine-fit results of the voltage channel (CH1) and the
+%   current channel (CH2, converted via R_Scale) into the fundamental
+%   impedance (magnitude and phase) with full error budget: fit errors,
+%   empirical amplitude-dependent corrections, instrument errors and
+%   calibration uncertainties. Also computes harmonic impedances of CH2
+%   and equivalent parallel/series RC values.
+%
+%   INPUTS
+%       Result_1, Result_2 - Fit result structures
+%                            (TDFRA_fit_core.Result_type) of channels 1
+%                            (voltage) and 2 (current).
+%       freq              - Measurement frequency, [Hz].
+%       Range_N           - Aster range number (1-6) of the measurement;
+%                           selects the nominal R_Scale, the calibration
+%                           data and the instrument error set.
+%       R_Scale           - (Optional, default []) V-to-A scale
+%                           coefficient (1/R_FB). If empty, the nominal
+%                           value of the range is used
+%                           (1./[200 10e3 1e6 100e6 10e9 1e12](Range_N));
+%                           the measured value returned by
+%                           Aster_FRA.measure is currently not passed by
+%                           the caller (fix plan item 10).
+%       options           - Name-value pairs:
+%           'calibration_set' - Pre-loaded calibration set for
+%                               Aster_FRA.apply_calibration ([] = load
+%                               from disk).
+%           'disp_flag'       - "on" (default) | "off": print the results
+%                               (f_dev, |Z|, phi, RC equivalents).
+%           'use_correction'  - "both" (default) | "on" | "1st" | "none" |
+%                               "off": apply calibration correction and
+%                               instrument error budget. "1st"/"none"
+%                               are legacy values kept for compatibility.
+%
+%   OUTPUTS
+%       Result  - Aster_FRA.LCR_result_type object (source "Aster_FRA"):
+%           .freq                  - Measurement frequency, [Hz].
+%           .gen_amp, .gen_dc      - NaN here; filled by the caller.
+%           .res_abs, .res_abs_err - |Z| and its full uncertainty, [Ohm].
+%           .phi, .phi_err         - Phase difference and its full
+%                                    uncertainty, [deg]; phase wrapped to
+%                                    (-180, 180].
+%           .harm                  - Array of Aster_FRA.LCR_harm_result_type
+%                                    (impedance at CH2 harmonics).
+%           .cap_par               - Parallel capacitance estimate, [F].
+%           .r_scale               - R_Scale used.
+%           .current, .current_error   - Current via CH2, [A].
+%           .voltage, .voltage_error   - Voltage amplitude of CH1, [V].
+%           .range_n               - Range_N.
+%
+%   NOTES
+%       * Error budget ("Section A00"): empirical amplitude- and
+%         phase-error terms depending on the signal-to-full-scale ratio
+%         (CH1: 10 V, CH2: 5 V) are added in quadrature to the fit
+%         errors before any calibration.
+%       * Phase difference: phi = -(phi_CH2 - phi_CH1).
+%       * With correction enabled, full errors combine fit error,
+%         calibration uncertainty and instrument errors
+%         (Aster_FRA.get_instr_errors); the .res_abs_err / .phi_err
+%         fields hold the full budget.
+%       * Harmonics are computed for CH2 only and corrected the same way
+%         as the fundamental.
+%       * The disabled local function Nan_harm_clear is broken (wrong
+%         field name, inverted condition) — fix or delete before use
+%         (fix plan item 14).
+%
+%   See also Aster_FRA.apply_calibration, Aster_FRA.get_instr_errors,
+%            Aster_FRA.single_freq_measurment,
+%            TDFRA_fit_viewer.calc_output, TDFRA_fit_viewer.RC_calc.
+
+
 
 % FIXME: (2) is it possible to call this for Result array?
 
@@ -208,38 +284,59 @@ end
 
 
 
-
+%PHASE_CALC  Phase of impedance from voltage and current phases, [deg].
+%   Phase difference phi_Z = -(phi_I - phi_V): positive for inductive,
+%   negative for capacitive impedance. No wrapping here — the result is
+%   wrapped to (-180, 180] inside calc_res_phi.
 function Phase_diff = Phase_calc(V_phase, I_Phase)
-Phase_diff = -(I_Phase - V_phase);
+    Phase_diff = -(I_Phase - V_phase);
 end
 
 
+%ASTER_R_SCALE  Nominal V-to-A scale coefficient of an Aster range.
+%   Returns 1/R_FB for the given range number (1-6), using the nominal
+%   feedback resistor list [200 10e3 1e6 100e6 10e9 1e12] Ohm.
+%   NOTE: nominal values — the instrument-reported R_Scale from
+%   Aster_FRA.measure is more accurate (fix plan item 10).
 function R_Scale = Aster_r_scale(Range_N)
-Res_list = [200 10e3 1e6 100e6 10e9 1e12];
-R_Scale = 1/Res_list(Range_N);
+    Res_list = [200 10e3 1e6 100e6 10e9 1e12];
+    R_Scale = 1/Res_list(Range_N);
 end
 
 
+%CALC_RES_PHI  Impedance magnitude/phase from two channels with errors.
+%   Current: I = Volt2*R_Scale; magnitude: Res = Volt1/I with standard
+%   error propagation through the quotient (independent errors);
+%   phase: Phase_calc(P1, P2), error sqrt(P1e^2 + P2e^2); phase wrapped
+%   to (-180, 180].
 function [Res, Res_err, Phase_diff, Phase_diff_error] = calc_res_phi(Volt1, ...
     Volt1_err, Volt2, Volt2_err, R_Scale, P1, P1e, P2, P2e)
 
-Cur = Volt2*R_Scale;
-Cur_err = Volt2_err*R_Scale;
-Res = Volt1/Cur;
-Res_err = sqrt(((1/Cur)*Volt1_err)^2 + ((-Volt1/Cur^2)*Cur_err)^2);
-Phase_diff = Phase_calc(P1, P2);
-Phase_diff_error = sqrt(P1e^2 + P2e^2);
+    Cur = Volt2*R_Scale;
+    Cur_err = Volt2_err*R_Scale;
+    Res = Volt1/Cur;
+    Res_err = sqrt(((1/Cur)*Volt1_err)^2 + ((-Volt1/Cur^2)*Cur_err)^2);
+    Phase_diff = Phase_calc(P1, P2);
+    Phase_diff_error = sqrt(P1e^2 + P2e^2);
+    
+    while Phase_diff > 180
+        Phase_diff = Phase_diff - 360;
+    end
+    while Phase_diff < -180
+        Phase_diff = Phase_diff + 360;
+    end
 
-if Phase_diff > 180
-    Phase_diff = Phase_diff - 360;
 end
-if Phase_diff < -180
-    Phase_diff = Phase_diff + 360;
-end
-
-end
 
 
+%HARM_CALC_AND_CORR  Impedances at harmonic frequencies of a channel.
+%   For every harmonic in the fit result: converts the harmonic
+%   amplitude/phase to impedance via calc_res_phi (using the fundamental
+%   of the voltage channel as reference), applies calibration at the
+%   harmonic frequency (n*freq) and adds calibration and instrument
+%   uncertainties in quadrature.
+%   Returns an array of Aster_FRA.LCR_harm_result_type (.n, .res,
+%   .res_err, .phi, .phi_err).
 function Harm_out_arr = Harm_calc_and_corr(Result, freq, Volt1, ...
     Volt1_err, P1, P1e, R_Scale, Range_N, Calibration_set)
 arguments
@@ -254,67 +351,73 @@ arguments
     Calibration_set = []
 end
 
-Harms_arr = Result.harm; % FIXME: (2) type could change in future
-Harms_err_arr = Result.harm_err;
+    Harms_arr = Result.harm; % FIXME: (2) type could change in future
+    Harms_err_arr = Result.harm_err;
+    
+    [Amp_err_rel, Phi_err_abs] = Aster_FRA.get_instr_errors(Range_N);
+    
+    Harm_out_arr = Aster_FRA.LCR_harm_result_type.empty;
+    for i = 1:numel(Harms_arr)
+        Harm = Harms_arr(i);
+        Harm_err = Harms_err_arr(i);
+    
+        Hn = Harm.n;
+        H_freq = freq*Hn;
+        Harm_amp = Harm.amp;
+        Harm_amp_err = Harm_err.amp;
+        Harm_phi = Harm.phi;
+        Harm_phi_err = Harm_err.phi;
+    
+        [Harm_res, Harm_res_err, Harm_phase, Harm_res_phi_err] = ...
+            calc_res_phi(Volt1, Volt1_err, Harm_amp, Harm_amp_err, R_Scale, ...
+            P1, P1e, Harm_phi, Harm_phi_err);
+    
+        [Harm_res, Harm_phase, Harm_amp_cal_err, Harm_phi_cal_err] = ...
+            Aster_FRA.apply_calibration(Range_N, H_freq, Harm_res, Harm_phase, ...
+            Calibration_set);
+    
+        Harm_res_abs_err = Harm_res*Amp_err_rel;
+    
+        Harm_res_err = sqrt(Harm_res_err^2 + Harm_amp_cal_err^2 + Harm_res_abs_err^2);
+        Harm_res_phi_err = sqrt(Harm_res_phi_err^2 + Harm_phi_cal_err^2 + Phi_err_abs^2);
+    
+        Harm_out = Aster_FRA.LCR_harm_result_type;
+        Harm_out.n = Hn;
+        Harm_out.res = Harm_res;
+        Harm_out.res_err = Harm_res_err;
+        Harm_out.phi = Harm_phase;
+        Harm_out.phi_err = Harm_res_phi_err;
+    
+        Harm_out_arr = [Harm_out_arr Harm_out];
+    end
 
-[Amp_err_rel, Phi_err_abs] = Aster_FRA.get_instr_errors(Range_N);
-
-Harm_out_arr = Aster_FRA.LCR_harm_result_type.empty;
-for i = 1:numel(Harms_arr)
-    Harm = Harms_arr(i);
-    Harm_err = Harms_err_arr(i);
-
-    Hn = Harm.n;
-    H_freq = freq*Hn;
-    Harm_amp = Harm.amp;
-    Harm_amp_err = Harm_err.amp;
-    Harm_phi = Harm.phi;
-    Harm_phi_err = Harm_err.phi;
-
-    [Harm_res, Harm_res_err, Harm_phase, Harm_res_phi_err] = ...
-        calc_res_phi(Volt1, Volt1_err, Harm_amp, Harm_amp_err, R_Scale, ...
-        P1, P1e, Harm_phi, Harm_phi_err);
-
-    [Harm_res, Harm_phase, Harm_amp_cal_err, Harm_phi_cal_err] = ...
-        Aster_FRA.apply_calibration(Range_N, H_freq, Harm_res, Harm_phase, Calibration_set);
-
-    Harm_res_abs_err = Harm_res*Amp_err_rel;
-
-    Harm_res_err = sqrt(Harm_res_err^2 + Harm_amp_cal_err^2 + Harm_res_abs_err^2);
-    Harm_res_phi_err = sqrt(Harm_res_phi_err^2 + Harm_phi_cal_err^2 + Phi_err_abs^2);
-
-    Harm_out = Aster_FRA.LCR_harm_result_type;
-    Harm_out.n = Hn;
-    Harm_out.res = Harm_res;
-    Harm_out.res_err = Harm_res_err;
-    Harm_out.phi = Harm_phase;
-    Harm_out.phi_err = Harm_res_phi_err;
-
-    Harm_out_arr = [Harm_out_arr Harm_out];
 end
 
 
-end
-
-
+%NAN_HARM_CLEAR  (DISABLED — broken, do not use) Remove invalid harmonics.
+%   Intended to drop harmonic entries with empty/NaN .res or .phi.
+%   Known defects (fix plan item 14): reads a non-existent field
+%   '.outphi' (the class field is '.phi') and the delete condition is
+%   inverted (valid entries are removed instead of invalid ones).
+%   The call site is commented out; fix or delete before enabling.
 function Harm_2_out_arr = Nan_harm_clear(Harm_2_out_arr)
 arguments
     Harm_2_out_arr Aster_FRA.LCR_harm_result_type
 end
 
-Delete_range = false(1, numel(Harm_2_out_arr));
-
-for i = 1:numel(Harm_2_out_arr)
-    Res = Harm_2_out_arr(i).res;
-    Phi = Harm_2_out_arr(i).phi;
-
-    % NOTE: values must be non-empty and non-NaN, 
-    % errors could be empty or NaN
-    Delete_range(i) = ~isempty(Res) && ~isempty(Phi) && ...
-        ~isnan(Res) && ~isnan(Phi);
-end
-
-Harm_2_out_arr(Delete_range) = [];
+    Delete_range = false(1, numel(Harm_2_out_arr));
+    
+    for i = 1:numel(Harm_2_out_arr)
+        Res = Harm_2_out_arr(i).res;
+        Phi = Harm_2_out_arr(i).phi;
+    
+        % NOTE: values must be non-empty and non-NaN, 
+        % errors could be empty or NaN
+        Delete_range(i) = ~isempty(Res) && ~isempty(Phi) && ...
+            ~isnan(Res) && ~isnan(Phi);
+    end
+    
+    Harm_2_out_arr(Delete_range) = [];
 
 end
 

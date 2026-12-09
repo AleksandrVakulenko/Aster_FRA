@@ -1,3 +1,33 @@
+%INTERRUPTIBLE_WAIT  Pause with progress display and stop-button polling.
+%
+%   interruptible_wait(time_s, msg, Resources)
+%
+%   Waits the given time (e.g. for the ADC filter to settle), printing
+%   progress via klog and polling the GUI stop button. Pressing the
+%   button ends the wait early — the calling program stops afterwards by
+%   the button state (by design, no exit flag is returned).
+%
+%   INPUTS
+%       time_s    - Wait duration, [s] (numeric, >= 0).
+%       msg       - Message string shown in the progress output
+%                   (appended in parentheses, e.g. "Apply filter").
+%       Resources - Struct with the field .stop_button (GUI stop button
+%                   handle), or [] to disable button polling.
+%
+%   NOTES
+%       * Short waits (< 0.3 s): single pause(time_s) with one log line.
+%       * Long waits: loop with intermediate pauses and progress output;
+%         in "eco" count mode the interval is split into 10 steps
+%         (display format '%0.1f'), otherwise the remaining time is
+%         printed continuously ('%0.2f'). Current settings are the debug
+%         defaults: disp_mode = "normal", Count_mode = "eco".
+%       * Stop-button state is read via TDFRA_fit_gui.stop_check; the
+%         function simply returns on a press.
+%       * Planned to be moved into a Fern module (FIXME in code).
+%
+%   See also Aster_FRA.measure, Aster_FRA.ADC_init,
+%            TDFRA_fit_gui.stop_check.
+
 
 % FIXME: (2) move it to some Fern module
 
@@ -45,6 +75,7 @@ else
     while ~stop
         Time = toc(Timer);
 
+        % FIXME: place TDFRA_fit_gui.stop_check function inside stop_button
         stop_btn_flag = TDFRA_fit_gui.stop_check(stop_button);
         if stop_btn_flag
             return;

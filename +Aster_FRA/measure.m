@@ -1,3 +1,100 @@
+%MEASURE  Perform a single-frequency two-channel measurement with the Aster FRA.
+%
+%   [Exit_flag, Ch_data_1, Ch_data_2, R_Scale, Accuracy_conf, ...
+%       Used_ranges, Last_used_range] = measure(Resources, Aster_addr, ...
+%       Settings, Fig, Zest, Fixed_range, Self_cal_mode, Dev_handles)
+%
+%   Drives the Aster device through all phases of a measurement at one
+%   frequency: device connection, generator setup, ADC configuration,
+%   range selection (automatic or fixed), data acquisition with range
+%   switching, and device disconnection. Fitting and result calculation
+%   are done by the caller (see Aster_FRA.single_freq_measurment).
+%
+%   INPUTS
+%       Resources       - Struct with GUI resource handles:
+%           .stop_button    - Stop button handle (checked in the ranging
+%                             loop and during filter-settling waits).
+%           .range_ind      - GUI range indicator (updated on each range
+%                             switch via set_range).
+%           .underrange_ind - Underrange indicator (used by the gathering
+%                             loop).
+%       Aster_addr      - Address of the Aster instrument (COM port number
+%                         on Windows, device path such as "/dev/ttyACM0"
+%                         on Linux).
+%       Settings        - Struct with measurement settings:
+%           .amp                    - Generator amplitude (V).
+%           .freq                   - Generator frequency (Hz).
+%           .dc                     - Generator DC offset (V).
+%           .harm_num               - Harmonic numbers for ADC filter setup
+%                                     and data gathering.
+%           .time_profile           - "ultra_fast" | "common" | "fine" |
+%                                     "most_accurate".
+%           .harm_profile           - Harmonic profile (see
+%                                     TDFRA_fit_core.get_time_config).
+%           .use_power_line_filter  - Logical, enable power-line filter.
+%       Fig             - (Optional, default []) Figure or 1x2 axes array
+%                         for real-time plotting during acquisition.
+%       Zest            - (Optional, default []) Impedance estimate, struct
+%                         with fields .type ("res"|"cap") and .value; used
+%                         to forecast the initial range. If empty, the
+%                         measurement starts from range 1.
+%       Fixed_range     - (Optional, default []) Range number (1-6) to force
+%                         a fixed range: disables autoranging, forces
+%                         underrange mode on channel 2 and sets the
+%                         overrange tolerance to 100%.
+%       Self_cal_mode   - (Optional, default false) Debug self-calibration
+%                         mode: selects the internal calibration standard
+%                         (CAP_200p), switches current input to GND and
+%                         generator to External.
+%       Dev_handles     - (Optional, default []) Struct with fields .aster
+%                         and .gen holding pre-initialized device objects
+%                         ("no init" mode): connection and disconnection
+%                         are then skipped.
+%
+%   OUTPUTS
+%       Exit_flag       - Outcome code (see Time_domain_FRA README):
+%                           0   - successful measurement.
+%                           30  - timeout.
+%                           40  - user stop (external break).
+%                           101 / 201 - underrange / overrange on channel 1
+%                                 (accepted, measurement stops).
+%                           102 / 202 - underrange / overrange on channel 2;
+%                                 handled internally by autoranging.
+%       Ch_data_1       - TDFRA_fit_core.Ch_data_type object with channel 1
+%                         (voltage) data. Empty object if Exit_flag == 40.
+%       Ch_data_2       - Same for channel 2 (current-converted voltage).
+%       R_Scale         - V-to-A scale coefficient (1/R_FB) of the last
+%                         used range, as reported by the instrument.
+%       Accuracy_conf   - Accuracy configuration from the final time
+%                         profile (Profile.accuracy_conf).
+%       Used_ranges     - Unique list of ranges tried during autoranging.
+%       Last_used_range - Range of the final acquisition; [] if stopped.
+%
+%   NOTES
+%       * Unless Dev_handles is given, the function connects to the Aster
+%         (and generator) and always disconnects before returning,
+%         including on error (try/catch with rethrow).
+%       * Possible ranges are limited by frequency
+%         (Aster_FRA.get_possible_ranges); an error is raised if no range
+%         is available for the requested frequency.
+%       * Autoranging loop: exit 102 switches one range up, 202 forces one
+%         range down, 101/201 accept the result and stop; revisiting an
+%         already used range also stops the loop.
+%       * The time profile is downgraded on ranges 5 and 6
+%         (Aster_FRA.max_time_profile) and the time configuration is
+%         recomputed after each range switch.
+%       * After each range switch the function waits for the ADC filter to
+%         settle (Aster_FRA.interruptible_wait, Filter_wait from
+%         Aster_FRA.ADC_init); the wait is interruptible via stop button.
+%       * If Exit_flag == 40, the channel data outputs are cleared to
+%         empty objects and R_Scale is set to NaN.
+%
+%   See also Aster_FRA.single_freq_measurment, Aster_FRA.connect_to_devices,
+%            Aster_FRA.ADC_init, Aster_FRA.set_range,
+%            Aster_FRA.range_forecaster, Aster_FRA.max_time_profile,
+%            TDFRA_fit_core.data_gathering_loop,
+%            TDFRA_fit_core.get_time_config.
+
 function [Exit_flag, Ch_data_1, Ch_data_2, R_Scale, Accuracy_conf, ...
     Used_ranges, Last_used_range, Side_data] = measure(Resources, Aster_addr, ...
     Settings, Fig, Zest, Fixed_range, Self_cal_mode, Dev_handles)

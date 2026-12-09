@@ -1,3 +1,46 @@
+%LCR_RESULT_TYPE  Container for a single-point impedance result.
+%
+%   Common result format for both measurement sources: the Aster device
+%   (filled by Aster_FRA.do_FRA_result) and an external LCR meter
+%   (filled by Aster_FRA.LCR_measure). Used for sweep result arrays,
+%   pre-measurement estimates and saving to files.
+%
+%   CONSTRUCTOR
+%       obj = LCR_result_type(source)
+%           source - Measurement source identifier, currently a string:
+%                    "Aster_FRA" | "LCR" (to be replaced by an enum).
+%
+%   PROPERTIES
+%       freq           - Measurement frequency, [Hz].
+%       gen_amp        - Generator amplitude setting, [V].
+%       gen_dc         - Generator DC offset setting, [V].
+%       res_abs        - Impedance magnitude |Z|, [Ohm].
+%       res_abs_err    - Full uncertainty of .res_abs, [Ohm].
+%       phi            - Impedance phase, [deg].
+%       phi_err        - Full uncertainty of .phi, [deg].
+%       harm           - Array of Aster_FRA.LCR_harm_result_type
+%                        (harmonics of the current channel); empty for
+%                        LCR-meter results.
+%       cap_par        - Parallel capacitance estimate, [F].
+%       current        - Measured current (Aster only), [A].
+%       current_error  - Uncertainty of .current, [A].
+%       voltage        - Measured voltage amplitude (Aster only), [V].
+%       voltage_error  - Uncertainty of .voltage, [V].
+%       r_scale        - V-to-A scale coefficient used (Aster only).
+%       range_n        - Aster range number of the measurement
+%                        (Aster only; NaN for LCR).
+%       source         - Measurement source string (set by constructor).
+%       quality        - Data quality score, 0-100 (Aster only; see
+%                        Aster_FRA.single_freq_measurment).
+%
+%   NOTES
+%       * Fields that a source cannot provide are set to NaN.
+%       * Validation of result arrays: Aster_FRA.FRA_results_check_valid,
+%         Aster_FRA_helper.is_LCR_results_valid_as_pre.
+%
+%   See also Aster_FRA.LCR_harm_result_type, Aster_FRA.LCR_extra_data_type,
+%            Aster_FRA.do_FRA_result, Aster_FRA.LCR_measure.
+
 
 % FIXME: (3) add info header , add class constructor
 

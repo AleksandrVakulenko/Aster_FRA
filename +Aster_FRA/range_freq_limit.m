@@ -1,4 +1,5 @@
 
+% NOTE: For Aster device only
 
 function Freq_limit = range_freq_limit(Range_num)
 

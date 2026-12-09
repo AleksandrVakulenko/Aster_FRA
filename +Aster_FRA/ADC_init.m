@@ -1,3 +1,48 @@
+%ADC_INIT  Configure sampling rate and ADC filter of the Aster device.
+%
+%   [Fs_new, Filter_wait] = ADC_init(Aster, Gen_freq, Harm_num, Times_conf)
+%
+%   Computes the sampling frequency and the ADC filter cutoff for the
+%   given measurement frequency and time profile, sends both to the
+%   instrument and returns the actual sampling rate together with the
+%   filter settling time to wait before data gathering.
+%
+%   INPUTS
+%       Aster       - Initialized Aster device object (Aster_dev).
+%       Gen_freq    - Generator (fundamental) frequency, [Hz].
+%       Harm_num    - Harmonic numbers to be measured ([] means
+%                     fundamental only). The highest harmonic sets the
+%                     filter cutoff.
+%       Times_conf  - Time configuration struct from
+%                     TDFRA_fit_core.get_time_config; only the field
+%                     .time_profile is used here ("ultra_fast" |
+%                     "common" | "fine" | "most_accurate").
+%
+%   OUTPUTS
+%       Fs_new      - Actual sampling frequency accepted by the device,
+%                     [Hz] (Aster.ADC_send_freq may adjust the requested
+%                     value).
+%       Filter_wait - Settling time of the ADC filter to wait before
+%                     gathering, [s]: Number_of_periods / ADC_filter_Fc.
+%
+%   NOTES
+%       * Per-profile settings (periods / min filter freq / Fs multiplier):
+%           ultra_fast:    2 periods, 1.00 Hz, Fs = 5000*Gen_freq
+%           common:        4 periods, 0.75 Hz, Fs = 2500*Gen_freq
+%           fine:          4 periods, 0.50 Hz, Fs = 2000*Gen_freq
+%           most_accurate: 5 periods, 0.20 Hz, Fs = 2000*Gen_freq
+%       * Requested Fs is clamped to [500, 10000] Hz: 10 kSPS is the
+%         hardware limit of the microcontroller; the lower bound keeps
+%         enough samples per period for the filter and avoids gaps in
+%         the data stream (at low Gen_freq this yields millions of
+%         points per period — accepted by design).
+%       * ADC_filter_Fc = max(Harm_num, 2)*Gen_freq, but not below the
+%         per-profile Min_filter_freq. The device filter is a 2nd-order
+%         digital IIR filter, common for both channels.
+%
+%   See also Aster_FRA.measure, Aster_FRA.interruptible_wait,
+%            TDFRA_fit_core.get_time_config.
+
 function [Fs_new, Filter_wait] = ADC_init(Aster, Gen_freq, ...
     Harm_num, Times_conf)
 
@@ -59,13 +104,7 @@ Filter_wait = Number_of_periods/ADC_filter_Fc;
 
 
 Fs_new = Aster.ADC_send_freq(Sampling_freq);
-% pause(0.1); % FIXME: (0) debug pause
-
-% disp('------------------------')
-% disp(num2str(ADC_filter_Fc)) % FIXME: debug!!!!!!
-% disp('------------------------')
 Aster.ADC_filter(ADC_filter_Fc);
-% pause(0.02); % FIXME: (0) debug pause
 
 % FIXME: (0) check ADC2 range
 % Aster.set_ADC_2_range(12);

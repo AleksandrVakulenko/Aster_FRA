@@ -1,4 +1,91 @@
-
+%SINGLE_FREQ_MEASURMENT  Full single-frequency impedance measurement cycle.
+%
+%   [Fit_Result, Extra_data] = single_freq_measurment(Resources, ...
+%       Aster_addr, Gen_freq, Gen_Voltage_level, DC_bias, Harm_num, Zest, ...
+%       Time_profile, Fig_or_ax, Fixed_range, Self_cal_mode, Noisy_env, ...
+%       Dev_handles)
+%
+%   Performs a complete measurement at one frequency: acquisition with
+%   autoranging (Aster_FRA.measure), sine fitting of both channels,
+%   quality scoring, result calculation (Aster_FRA.do_FRA_result) and
+%   final plotting. This is the main entry point used by the frequency
+%   sweep scripts.
+%
+%   INPUTS
+%       Resources           - Struct with GUI resource handles
+%                             (.stop_button, .range_ind, .underrange_ind),
+%                             see Aster_FRA.measure.
+%       Aster_addr          - Address of the Aster instrument (COM port
+%                             number on Windows, device path on Linux).
+%       Gen_freq            - Generator frequency (Hz).
+%       Gen_Voltage_level   - Generator amplitude (V).
+%       DC_bias             - Generator DC offset (V). Currently not used
+%                             by the measurement itself, only stored in
+%                             the result.
+%       Harm_num            - Harmonic numbers to include in the fit model
+%                             ([] fits the fundamental only).
+%       Zest                - Impedance estimate, struct with fields
+%                             .type ("res"|"cap") and .value; used for
+%                             initial range forecasting.
+%       Time_profile        - "ultra_fast" | "common" | "fine" |
+%                             "most_accurate".
+%       Fig_or_ax           - Figure or 1x2 axes array for plotting; if
+%                             two valid axes are found, both channels are
+%                             plotted after fitting.
+%       Fixed_range         - Range number (1-6) to force a fixed range,
+%                             or [] for autoranging (see Aster_FRA.measure).
+%       Self_cal_mode       - Logical, debug self-calibration mode of the
+%                             instrument (see Aster_FRA.measure).
+%       Noisy_env           - Logical, noisy environment flag: enables the
+%                             power-line filter for this measurement.
+%       Dev_handles         - (Optional, default []) Struct with fields
+%                             .aster and .gen holding pre-initialized
+%                             device objects ("no init" mode, see
+%                             Aster_FRA.measure).
+%
+%   OUTPUTS
+%       Fit_Result          - Aster_FRA.LCR_result_type object with the
+%                             final impedance result (see
+%                             Aster_FRA.do_FRA_result). Additionally set
+%                             here: .gen_amp, .gen_dc (generator settings)
+%                             and .quality (0-100 data quality score).
+%                             Empty LCR_result_type if the measurement or
+%                             the fit failed.
+%       Extra_data          - Aster_FRA.LCR_extra_data_type object:
+%           .freq                - Measurement frequency (Hz).
+%           .ch_data_1/.ch_data_2 - Acquired data of both channels.
+%           .result_1/.result_2  - Fit result structures of both channels
+%                                  (TDFRA_fit_core.Result_type).
+%           .residuals_1/.residuals_2 - Fit residuals.
+%           .score               - Sub-struct: .score_1, .score_2 (channel
+%                                  quality scores), .best_flag,
+%                                  .max_score (see
+%                                  TDFRA_fit_viewer.score_calc).
+%           .DEBUG               - Legacy debug data of both fits.
+%           .used_ranges         - All ranges tried during autoranging.
+%           .aster_range         - Range of the final acquisition.
+%
+%   NOTES
+%       * Internal constants: harmonic profile is fixed to "common"; the
+%         maximum number of fit points is 50e3.
+%       * Noisy_env is passed directly as the power-line filter flag.
+%       * Error policy: any error inside Aster_FRA.measure is caught,
+%         printed (Aster_FRA_helper.print_error_msg) and the function
+%         returns empty outputs, so that a frequency sweep continues after
+%         a failed point.
+%       * Exit_flag == 40 (user stop) raises an error
+%         ('The program has been terminated by the user.') — temporary
+%         solution for aborting the whole sweep.
+%       * The data quality score is a weighted combination of the channel
+%         scores (CH1 weight 1, CH2 weight 2), squared and expressed in
+%         percent with 0.1 resolution.
+%       * do_FRA_result is called without the measured R_Scale, so the
+%         nominal scale value of the range is used (known limitation).
+%
+%   See also Aster_FRA.measure, Aster_FRA.do_FRA_result,
+%            Aster_FRA.LCR_result_type, Aster_FRA.LCR_extra_data_type,
+%            TDFRA_fit_core.fit_two_channels, TDFRA_fit_viewer.score_calc,
+%            TDFRA_fit_gui.init_gather_axes.
 
 function [Fit_Result, Extra_data, Side_data] = single_freq_measurment(Resources, ...
     Aster_addr, Gen_freq, Gen_Voltage_level, DC_bias, Harm_num, Zest, Time_profile, ...
@@ -126,31 +213,35 @@ Extra_data.aster_range = Aster_range;
 end
 
 
+%CALC_DATA_QUALITY  Combined data quality score of both channels, [%].
+%   Weighted mean of the per-channel quality values (CH1 weight 1,
+%   CH2 weight 2 — the current channel is more critical), rounded to 0.1.
+%   See calc_single_data_quality.
 function Data_quality = calc_data_quality(Score_1, Score_2, Max_score)
-
-Ch1_w = 1;
-Ch2_w = 2;
-w_sum = Ch1_w + Ch2_w;
-
-Q1 = calc_single_data_quality(Score_1, Max_score);
-Q2 = calc_single_data_quality(Score_2, Max_score);
-
-Data_quality = Ch1_w/w_sum * Q1 + Ch2_w/w_sum * Q2;
-
-Data_quality = round(Data_quality*1000)/1000;
-Data_quality = Data_quality*100;
-
+    % FIXME: magic constants: Ch1_w, Ch2_w
+    Ch1_w = 1;
+    Ch2_w = 2;
+    w_sum = Ch1_w + Ch2_w;
+    
+    Q1 = calc_single_data_quality(Score_1, Max_score);
+    Q2 = calc_single_data_quality(Score_2, Max_score);
+    
+    Data_quality = Ch1_w/w_sum * Q1 + Ch2_w/w_sum * Q2;
+    
+    Data_quality = round(Data_quality*1000)/1000;
+    Data_quality = Data_quality*100;
 end
 
 
+%CALC_SINGLE_DATA_QUALITY  Per-channel data quality, [0..1].
+%   Squared ratio of the channel score to the maximum possible score:
+%   (Score/Max_score)^2. Negative scores are clamped to 0.
 function Data_quality = calc_single_data_quality(Score, Max_score)
-
-if Score < 0
-    Data_quality = 0;
-else
-    Data_quality = (Score./Max_score).^2;
-end
-
+    if Score < 0
+        Data_quality = 0;
+    else
+        Data_quality = (Score./Max_score).^2;
+    end
 end
 
 
