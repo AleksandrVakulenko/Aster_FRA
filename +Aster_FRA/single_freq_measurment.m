@@ -131,6 +131,7 @@ try
 catch ERR
     Fit_Result = Aster_FRA.LCR_result_type.empty;
     Extra_data = Aster_FRA.LCR_extra_data_type.empty;
+    Misc_data = TDFRA_fit_core.Misc_data.empty;
     Aster_FRA_helper.print_error_msg(ERR, "Aster_FRA.measure");
     return
 end
