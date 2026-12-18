@@ -17,10 +17,15 @@ else
     Phi = [Result_arr_Aster.phi];
     Phi_err = [Result_arr_Aster.phi_err];
 
+% NOTE: old version
+%     inds = ~isempty(Res) & ~isempty(Res_err) & ~isempty(Phi) & ...
+%         ~isempty(Phi_err) & ~isnan(Res) & ~isnan(Res_err) & ...
+%         ~isnan(Phi) & ~isnan(Phi_err);
 
+% FIXME: now Res_err and Phi_err could be NaN
     inds = ~isempty(Res) & ~isempty(Res_err) & ~isempty(Phi) & ...
-        ~isempty(Phi_err) & ~isnan(Res) & ~isnan(Res_err) & ...
-        ~isnan(Phi) & ~isnan(Phi_err);
+        ~isempty(Phi_err) & ~isnan(Res) & ...
+        ~isnan(Phi);
 end
 
 end
