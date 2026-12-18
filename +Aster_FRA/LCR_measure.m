@@ -52,7 +52,7 @@
 % FIXME: (3) add DC bias settings
 
 
-function [Result] = LCR_measure(LCR_type, Gen_freq, Gen_Voltage_level, ...
+function [Result, Time_data] = LCR_measure(LCR_type, Gen_freq, Gen_Voltage_level, ...
     Time_profile)
 arguments
     LCR_type Aster_FRA_helper.LCR_device_name_type
@@ -63,6 +63,7 @@ arguments
 end
 
 Result = Aster_FRA.LCR_result_type.empty();
+Time_data = TDFRA_fit_core.Time_data(datetime);
 
 LCR_dev = LCR_type.init_connection();
 
@@ -139,6 +140,7 @@ catch err
 end
 
 delete(LCR_dev);
+Time_data.end_time = datetime;
 
 end
 
