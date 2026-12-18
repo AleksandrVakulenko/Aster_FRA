@@ -1,8 +1,8 @@
 %MEASURE  Perform a single-frequency two-channel measurement with the Aster FRA.
 %
 %   [Exit_flag, Ch_data_1, Ch_data_2, R_Scale, Accuracy_conf, ...
-%       Used_ranges, Last_used_range] = measure(Resources, Aster_addr, ...
-%       Settings, Fig, Zest, Fixed_range, Self_cal_mode, Dev_handles)
+%       Used_ranges, Last_used_range, Misc_data] = measure(Resources, ...
+%       Aster_addr, Settings, Fig, Zest, Fixed_range, Self_cal_mode, Dev_handles)
 %
 %   Drives the Aster device through all phases of a measurement at one
 %   frequency: device connection, generator setup, ADC configuration,
@@ -11,13 +11,17 @@
 %   are done by the caller (see Aster_FRA.single_freq_measurment).
 %
 %   INPUTS
-%       Resources       - Struct with GUI resource handles:
+%       Resources       - Struct with GUI and temperature resource handles:
 %           .stop_button    - Stop button handle (checked in the ranging
 %                             loop and during filter-settling waits).
 %           .range_ind      - GUI range indicator (updated on each range
 %                             switch via set_range).
 %           .underrange_ind - Underrange indicator (used by the gathering
 %                             loop).
+%           .temp_controller- Optional temperature controller passed to the
+%                             gathering loop.
+%           .temp_indicator - Optional temperature indicator passed to the
+%                             gathering loop.
 %       Aster_addr      - Address of the Aster instrument (COM port number
 %                         on Windows, device path such as "/dev/ttyACM0"
 %                         on Linux).
@@ -69,6 +73,10 @@
 %                         profile (Profile.accuracy_conf).
 %       Used_ranges     - Unique list of ranges tried during autoranging.
 %       Last_used_range - Range of the final acquisition; [] if stopped.
+%       Misc_data       - TDFRA_fit_core.Misc_data object returned by the last
+%                         TDFRA_fit_core.data_gathering_loop call. It contains
+%                         acquisition start/end timestamps and temperature
+%                         samples for that acquisition attempt.
 %
 %   NOTES
 %       * Unless Dev_handles is given, the function connects to the Aster
@@ -93,7 +101,7 @@
 %            Aster_FRA.ADC_init, Aster_FRA.set_range,
 %            Aster_FRA.range_forecaster, Aster_FRA.max_time_profile,
 %            TDFRA_fit_core.data_gathering_loop,
-%            TDFRA_fit_core.get_time_config.
+%            TDFRA_fit_core.get_time_config, TDFRA_fit_core.Misc_data.
 
 function [Exit_flag, Ch_data_1, Ch_data_2, R_Scale, Accuracy_conf, ...
     Used_ranges, Last_used_range, Misc_data] = measure(Resources, Aster_addr, ...

@@ -1,6 +1,6 @@
 %SINGLE_FREQ_MEASURMENT  Full single-frequency impedance measurement cycle.
 %
-%   [Fit_Result, Extra_data] = single_freq_measurment(Resources, ...
+%   [Fit_Result, Extra_data, Misc_data] = single_freq_measurment(Resources, ...
 %       Aster_addr, Gen_freq, Gen_Voltage_level, DC_bias, Harm_num, Zest, ...
 %       Time_profile, Fig_or_ax, Fixed_range, Self_cal_mode, Noisy_env, ...
 %       Dev_handles)
@@ -13,8 +13,10 @@
 %
 %   INPUTS
 %       Resources           - Struct with GUI resource handles
-%                             (.stop_button, .range_ind, .underrange_ind),
-%                             see Aster_FRA.measure.
+%                             (.stop_button, .range_ind, .underrange_ind)
+%                             and optional temperature resources
+%                             (.temp_controller, .temp_indicator); see
+%                             Aster_FRA.measure.
 %       Aster_addr          - Address of the Aster instrument (COM port
 %                             number on Windows, device path on Linux).
 %       Gen_freq            - Generator frequency (Hz).
@@ -64,6 +66,12 @@
 %           .DEBUG               - Legacy debug data of both fits.
 %           .used_ranges         - All ranges tried during autoranging.
 %           .aster_range         - Range of the final acquisition.
+%       Misc_data           - TDFRA_fit_core.Misc_data object containing
+%                             timestamps and temperature samples from the
+%                             final acquisition attempt. Empty when
+%                             Aster_FRA.measure raises an error. If fitting
+%                             fails after successful acquisition, Misc_data
+%                             remains available even when Fit_Result is empty.
 %
 %   NOTES
 %       * Internal constants: harmonic profile is fixed to "common"; the
@@ -85,7 +93,7 @@
 %   See also Aster_FRA.measure, Aster_FRA.do_FRA_result,
 %            Aster_FRA.LCR_result_type, Aster_FRA.LCR_extra_data_type,
 %            TDFRA_fit_core.fit_two_channels, TDFRA_fit_viewer.score_calc,
-%            TDFRA_fit_gui.init_gather_axes.
+%            TDFRA_fit_gui.init_gather_axes, TDFRA_fit_core.Misc_data.
 
 function [Fit_Result, Extra_data, Misc_data] = single_freq_measurment(Resources, ...
     Aster_addr, Gen_freq, Gen_Voltage_level, DC_bias, Harm_num, Zest, Time_profile, ...

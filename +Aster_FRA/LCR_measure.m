@@ -1,12 +1,13 @@
 %LCR_MEASURE  Single-point impedance measurement with an external LCR meter.
 %
-%   Result = LCR_measure(LCR_type, Gen_freq, Gen_Voltage_level, Time_profile)
+%   [Result, Time_data] = LCR_measure(LCR_type, Gen_freq, ...
+%   Gen_Voltage_level, Time_profile)
 %
 %   Connects to the LCR meter, checks the requested point against the
 %   instrument limits, performs the measurement and returns the result
-%   in the common Aster_FRA.LCR_result_type format. Used for the
-%   high-frequency part of a combined sweep (Aster below ~200 Hz, LCR
-%   above ~20 Hz) and as a source of pre-measurement estimates.
+%   in the common Aster_FRA.LCR_result_type format together with wall-clock
+%   timestamps. Used for the high-frequency part of a combined sweep and as
+%   a source of pre-measurement estimates.
 %
 %   INPUTS
 %       LCR_type         - Aster_FRA_helper.LCR_device_name_type object
@@ -20,14 +21,19 @@
 %                          get_R_Phi_with_errors).
 %
 %   OUTPUTS
-%       Result  - Aster_FRA.LCR_result_type object (source "LCR") with
-%                 .freq, .gen_amp, .res_abs/.res_abs_err, .phi/.phi_err,
-%                 .cap_par; .harm is empty, .r_scale/.range_n/
-%                 .current/.voltage/.quality are NaN (not provided by an
-%                 LCR meter); .gen_dc = 0 (DC bias not supported yet).
-%                 If the requested frequency is outside the instrument
-%                 limits, returns an EMPTY LCR_result_type (the point is
-%                 skipped) — this is normal behaviour.
+%       Result    - Aster_FRA.LCR_result_type object (source "LCR") with
+%                   .freq, .gen_amp, .res_abs/.res_abs_err, .phi/.phi_err,
+%                   .cap_par; .harm is empty, .r_scale/.range_n/
+%                   .current/.voltage/.quality are NaN (not provided by an
+%                   LCR meter); .gen_dc = 0 (DC bias not supported yet).
+%                   If the requested frequency is outside the instrument
+%                   limits, returns an EMPTY LCR_result_type (the point is
+%                   skipped) — this is normal behaviour.
+%       Time_data - TDFRA_fit_core.Time_data object. start_time is recorded
+%                   before opening the connection and end_time after closing
+%                   it, so the interval includes connection, measurement and
+%                   disconnection. Timestamps are returned even when Result is
+%                   empty because the frequency is outside the limits.
 %
 %   NOTES
 %       * The connection is opened and closed on every call
@@ -42,8 +48,8 @@
 %            Aster_FRA_helper.check_LCR_avilable,
 %            Aster_FRA_helper.LCR_terminate,
 %            Aster_FRA_helper.is_LCR_results_valid_as_pre,
-%            Aster_FRA.switch_to_LCR, Aster_FRA.LCR_result_type.
-
+%            Aster_FRA.switch_to_LCR, Aster_FRA.LCR_result_type,
+%            TDFRA_fit_core.Time_data.
 
 % FIXME: (1) rename function
 
